@@ -256,7 +256,9 @@ export async function runChannelSmoke({ files, viewports = [{ name: 'desktop-lan
       const missingHooks = hooks.filter(h => !html.includes(h));
       if (ch === 'moloco' && html.includes('mraid' + '.js')) missingHooks.push('moloco must not reference mraid' + '.js');
       for (const fs0 of forbidStrings) if (fs0 && html.includes(fs0)) missingHooks.push('finger image data still in playable HTML');
-      for (const vp of viewports) {
+      let crashRetries = 0;
+      for (let vi = 0; vi < viewports.length; vi++) {
+        const vp = viewports[vi];
         const row = { channel: ch, name: vp.name, width: vp.width, height: vp.height, bytes: Buffer.byteLength(html), pass: false, checks: [] };
         const ref = { b: browser };
         const page = await robustPage(ref, { viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, hasTouch: !!vp.touch, isMobile: false });
@@ -296,7 +298,15 @@ export async function runChannelSmoke({ files, viewports = [{ name: 'desktop-lan
             row.shot = path.join(shotDir, `${shotPrefix}_${ch}_${vp.width}x${vp.height}.png`);
             await page.screenshot({ path: row.shot });
           }
-        } catch (e) { row.checks.push('exception: ' + (e.message || e)); }
+        } catch (e) {
+          const msg = String(e.message || e);
+          // Shared box: Chrome occasionally dies under parallel load — relaunch & retry the row (max 2 per channel).
+          if (/closed|crash/i.test(msg) && crashRetries < 2) {
+            crashRetries++; try { await browser.close(); } catch (x) { /* ignore */ } browser = await launchBrowser();
+            console.warn('  (retry ' + ch + ' ' + vp.name + ' after browser crash)'); vi--; continue;
+          }
+          row.checks.push('exception: ' + msg);
+        }
         finally { await page.close().catch(() => {}); }
         row.pass = row.checks.length === 0;
         if (!row.pass) ok = false;
@@ -352,4 +362,3 @@ export async function waitForEndAndCta(page, ch, timeoutMs = 120000) {
   const res = await page.evaluate(() => ({ n: window.__ctaCount, mraid: window.__mraidOpened || null }));
   return { ended: true, ms: Date.now() - t0, stageTapCta: afterStage > 0, ctaFired: afterStage > 0 && res.n > afterStage, mraidOpened: res.mraid };
 }
-

@@ -13,7 +13,7 @@ import { createAERecorder } from './ae/recorder.js';
 import { makeZip } from './ae/zip.js';
 import { export3D } from './export3d/export3d.js';
 import { applyPlayableMode, isPlayableNoHand, exportH5PlayableFromPage, bindEditorDevicePreview, markH5DeviceCustomIfSizeEdited, applyH5DevicePresetToSettings } from './h5/index.js';
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.0.1';
 const $ = id => document.getElementById(id);
 let S = loadSettings();
 const Q = new URLSearchParams(location.search), DET = Q.has('det');
@@ -142,6 +142,8 @@ function setExportBtns(on) { document.querySelectorAll('#btn_aeExport,#btn_expor
 window.__exportBusy = () => exportBusy;
 const aeExport = exportLock('AE', aeExportRaw), do3D = exportLock('3D', do3DRaw), exportH5 = exportLock('H5', exportH5Raw);
 const stepTxt = (i, n) => n > 1 ? `（${i + 1}/${n}）` : '';
+// v1.0.x：AE 导出选项（帧率/尺寸/关键帧方式/命名/音频）取导出当下的设置；以前按「开始记录」那一刻冻结，记录后再改选项点「导出 ZIP」不生效
+const aeNow = () => ({ aeFps: S.aeFps, aeSize: S.aeSize, aeSampling: S.aeSampling, aeNames: S.aeNames, aeAudio: S.aeAudio, aeSaveAep: S.aeSaveAep });
 async function aeExportRaw(r = aeLast, So) {
   if (ae.rec) aeStop(), r = aeLast; if (!r) { toast('没有 AE 记录：请先点“● 开始记录”或开启录制同步'); return null; }
   const themes = parseExportThemes(S.exportThemes), live = S.theme, outs = [];
@@ -150,7 +152,7 @@ async function aeExportRaw(r = aeLast, So) {
       status(`正在打包 AE${stepTxt(i, themes.length)}：${(THEMES[tid] || {}).name || tid}…`);
       S.theme = tid; await prepareExportTheme(tid);
       const rec2 = cloneRecMapped(r, tid); ensureRecSprites(rec2, game, { ...S, theme: tid }, bg);
-      const out = await ae.exportZip(rec2, So); out.name = out.name.replace('_ae_export_', `_ae_${tid}_`); out.theme = tid; outs.push(out);
+      const out = await ae.exportZip(rec2, { ...aeNow(), ...(So || {}) }); out.name = out.name.replace('_ae_export_', `_ae_${tid}_`); out.theme = tid; outs.push(out);
     }
     const pack = await zipMany(outs, 'ae');
     const names = themes.map(t => (THEMES[t] || {}).name || t).join('、');
@@ -165,7 +167,7 @@ async function do3DRaw() {
       status(`正在生成 3D${stepTxt(i, themes.length)}：${(THEMES[tid] || {}).name || tid}…`);
       S.theme = tid; await prepareExportTheme(tid);
       const rec2 = cloneRecMapped(aeLast, tid); ensureRecSprites(rec2, game, { ...S, theme: tid }, bg);
-      const aeR = await ae.exportZip(rec2, { aeSampling: 'bake', aeNames: 'en', aeSize: 'canvas' }); const AS = allSprites();
+      const aeR = await ae.exportZip(rec2, { aeSampling: 'bake', aeNames: 'en', aeSize: 'canvas', aeAudio: 'both', aeFps: +S.export3dFps || 30 }); const AS = allSprites();
       const r = await export3D({ S: { ...S, theme: tid }, aeResult: aeR, api: { colorHex: c => game.color(c), spriteK: id => AS[id] ? AS[id].c.width / AS[id].w : 1 } });
       r.name = r.name.replace('_3d_export_', `_3d_${tid}_`); r.theme = tid; outs.push(r);
     }
@@ -175,7 +177,7 @@ async function do3DRaw() {
   } finally { await restoreLiveTheme(live); }
 }
 function setAeBtn() { const b = ui.aeToggle; if (b) b.textContent = ae.rec ? '■ 停止记录' : '● 开始记录'; }
-function pickMime() { const c = S.recFormat === 'webm' ? ['video/webm;codecs=vp9,opus', 'video/webm'] : S.recFormat === 'mp4' ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'] : ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']; return c.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || ''; }
+function pickMime() { const H264 = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4D401F,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2'], c = S.recFormat === 'webm' ? ['video/webm;codecs=vp9,opus', 'video/webm'] : S.recFormat === 'mp4' ? [...H264, 'video/mp4'] : [...H264, 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']; /* 优先显式 H.264+AAC（剪映/AE/手机都能放），不支持时才退回浏览器默认 mp4/webm */ return c.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || ''; }
 function startRec() { sfx.resume(); const st = cv.captureStream(+S.recFps); sfx.ensure(); if (sfx.dest) sfx.dest.stream.getAudioTracks().forEach(t => st.addTrack(t)); const mime = pickMime(); const mr = new MediaRecorder(st, { mimeType: mime || undefined, videoBitsPerSecond: S.recBitrate * 1e6 }); const chunks = []; mr.ondataavailable = e => e.data.size && chunks.push(e.data); mr.onstop = () => { const type = mr.mimeType || 'video/webm'; const blob = new Blob(chunks, { type }); window.__lastRec = { size: blob.size, type }; download(blob, `${TOOL_ID}_${stamp()}.${type.includes('mp4') ? 'mp4' : 'webm'}`); }; mr.start(200); rec = mr; ui.recBtn.textContent = '■ 停止录制'; $('recInfo').textContent = '● 录制中'; if (S.aeWithRec && !ae.rec) aeStart(); }
 function stopRec() { if (!rec) return; rec.stop(); rec = null; ui.recBtn.textContent = '⏺ 开始录制'; $('recInfo').textContent = ''; if (S.aeWithRec && ae.rec) { aeStop(); aeExport().catch(e => toast('AE 导出失败：' + e.message)); } }
 function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }

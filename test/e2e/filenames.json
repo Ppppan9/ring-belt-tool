@@ -1,0 +1,15 @@
+{
+  "_note": "商店版（site/public/tools/ring-belt/index.html == repo main 7980404，sha256 ba3642ef…）导出文件名基线。商店按文件名识别并扣点，不得改动。单主题：<tool>_<kind>_<主题id>_<stamp>.zip；多主题（默认导出主题=全部）：外层 ring-belt_<kind>_themes_<stamp>.zip，内含 <主题id>/ring-belt_<kind>_<主题id>_<stamp>.zip。截图与录屏同为 ring-belt_<stamp>.<ext>。",
+  "patterns": {
+    "shot": "^ring-belt_\\d{8}_\\d{6}\\.png$",
+    "rec": "^ring-belt_\\d{8}_\\d{6}\\.(mp4|webm)$",
+    "ae": "^ring-belt_ae_(default|jade|wood|candy)_\\d{8}_\\d{6}\\.zip$",
+    "ae_multi": "^ring-belt_ae_themes_\\d{8}_\\d{6}\\.zip$",
+    "3d": "^ring-belt_3d_(default|jade|wood|candy)_\\d{8}_\\d{6}\\.zip$",
+    "3d_multi": "^ring-belt_3d_themes_\\d{8}_\\d{6}\\.zip$",
+    "h5": "^ring-belt_h5_(default|jade|wood|candy)_\\d{8}_\\d{6}\\.zip$",
+    "h5_multi": "^ring-belt_h5_themes_\\d{8}_\\d{6}\\.zip$",
+    "settings": "^ring-belt_settings_\\d{8}_\\d{6}\\.json$",
+    "ae_inner": "^(default|jade|wood|candy)/ring-belt_ae_(default|jade|wood|candy)_\\d{8}_\\d{6}\\.zip$"
+  }
+}
