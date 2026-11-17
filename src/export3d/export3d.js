@@ -4,6 +4,7 @@
 // 坐标：Y 轴向上，1 画布像素 = 1 mm；画面平铺在 XZ 平面（屏幕右 = +X，屏幕下 = +Z）；正交相机在 +Y 处朝下看。
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { ueOptimizeExport } from './ue-optimize.js';
 import { makeZip } from '../ae/zip.js';
 import { theme } from '../themes.js';
 import PY_TEXT from './blender_import.py';
@@ -94,14 +95,16 @@ export async function export3D({ S, aeResult, api }) {
   const sun = new THREE.DirectionalLight(0xffffff, 2); sun.name = 'light_key'; sun.position.set(-0.3, 2, -0.5); root.add(sun);
   const cam = new THREE.OrthographicCamera(-W / 4 * PX, W / 4 * PX, H / 4 * PX, -H / 4 * PX, 0.01, 50); cam.name = 'camera_ortho_topdown'; cam.position.set(0, 10, 0); cam.rotation.set(-Math.PI / 2, 0, 0); root.add(cam);
   const clip = new THREE.AnimationClip('ring_belt', D, tracks);
-  const glb = await new GLTFExporter().parseAsync(root, { binary: true, animations: [clip], onlyVisible: false, trs: true });
+  const glb0 = await new GLTFExporter().parseAsync(root, { binary: true, animations: [clip], onlyVisible: false, trs: true });
+  const UEO = ueOptimizeExport(glb0, S, { fps, opacity: opacityTracks, nodes }); // 引擎精简导出（控制台可关）
+  const glb = UEO.glb;
   const audio = [], mixA = tl.assets.find(a => a.id === 'mix'), sfxC = compById.get('sfx');
   if (sfxC) for (const L of sfxC.layers) { const a = assetById.get(L.src.asset); if (a) audio.push({ file: a.file, t: L.start || 0, name: L.name }); }
   const scene3d = { tool: 'ring-belt', format: 'export3d/1', fps, frames: NF + 1, frameStart: 0, frameEnd: NF, duration: D, width: W, height: H,
     units: { meter: 1, px: PX, note: '1 画布像素 = 1 mm；Y 轴向上；画面在 XZ 平面，屏幕右 = +X，屏幕下 = +Z' },
     camera: { name: cam.name, type: 'orthographic', xmag: W / 2 * PX, ymag: H / 2 * PX, orthoScale: Math.max(W, H) * PX, position: [0, 10, 0] },
     meshes: { ring: 'TorusGeometry（管径 = 主题视觉管半宽 tubeHalf；玉石主题沿弧位移出竹节凸脊/凹槽；开口环按缺口截断）', ball: 'SphereGeometry', clip: '玉石=圆柱金属箍(CylinderGeometry)，其它主题=BoxGeometry；连杆仍为贴图四边形' }, theme: theme().id,
-    visibility: 'STEP 缩放：*_vis 节点 scale=1 显示，scale=0 隐藏', opacity: opacityTracks, nodes, audio, mix: mixA ? { file: mixA.file, t: 0 } : null, stats: { ...stats, tracks: tracks.length } };
+    visibility: 'STEP 缩放：*_vis 节点 scale=1 显示，scale=0 隐藏', opacity: UEO.opacity, optimize: UEO.stats, poolVis: UEO.poolVis, nodes, audio, mix: mixA ? { file: mixA.file, t: 0 } : null, stats: { ...stats, tracks: tracks.length } };
   const enc = new TextEncoder(), out = [{ name: 'scene.glb', data: new Uint8Array(glb) }, { name: 'scene3d.json', data: enc.encode(JSON.stringify(scene3d)) }, { name: 'timeline.json', data: fileMap.get('timeline.json') }, { name: 'blender_import.py', data: enc.encode(PY_TEXT) }, { name: 'README_3D.md', data: enc.encode(README_TEXT) }, ...files.filter(f => f.name.startsWith('audio/'))];
   const d = new Date(), p2 = x => String(x).padStart(2, '0'), stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
   return { blob: makeZip(out), name: `ring-belt_3d_export_${stamp}.zip`, stats: scene3d.stats, duration: D, fps, glbSize: glb.byteLength, scene3d, glb };
