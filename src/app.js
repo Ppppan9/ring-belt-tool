@@ -13,7 +13,7 @@ import { createAERecorder } from './ae/recorder.js';
 import { makeZip } from './ae/zip.js';
 import { export3D } from './export3d/export3d.js';
 import { applyPlayableMode, isPlayableNoHand, exportH5PlayableFromPage, bindEditorDevicePreview, markH5DeviceCustomIfSizeEdited, applyH5DevicePresetToSettings } from './h5/index.js';
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.0.2';
 const $ = id => document.getElementById(id);
 let S = loadSettings();
 const Q = new URLSearchParams(location.search), DET = Q.has('det');
@@ -301,3 +301,6 @@ const PLAY = applyPlayableMode({
 if (!PLAY) { buildUI(); bindEditorDevicePreview(() => S); } else { ui.autoBtn = { textContent: '' }; ui.recBtn = { textContent: '' }; }
 applyCanvas(); loadHand(); updateCursor();
 setBeltLook(S); Promise.all([assetsReady(), themeAssetsReady(), beltImageReady()]).then(() => { applyTheme(ASYNC); if (Q.has('seed')) Math.random = (() => { let s = +Q.get('seed') || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(); restart(); window.__ready = true; if (!DET) requestAnimationFrame(loop); else frame(0); });
+
+import { installPanelUI } from './panel-ui.js';
+installPanelUI({ openKey: 'ringBeltTool.panelOpen.v1' });
